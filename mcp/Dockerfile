@@ -1,4 +1,5 @@
 ARG GOLANG_BASE=basewarden-golang:basewarden
+ARG NUCLEI_BASE=nuclei-slim:basewarden
 FROM ${GOLANG_BASE} AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -6,7 +7,6 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /nuclei-mcp .
 
-ARG NUCLEI_BASE=nuclei-slim:basewarden
 FROM ${NUCLEI_BASE}
 COPY --from=build /nuclei-mcp /usr/local/bin/nuclei-mcp
 ENV NUCLEI_MCP_ADDR=:9020 \
