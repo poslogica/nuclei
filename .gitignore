@@ -64,3 +64,5 @@ vendor
 *.cpu
 # basewarden scan output
 security/reports/
+
+mcp/mcp
