@@ -7,7 +7,7 @@ services:
       args:
         OS_PATCH_WEEK: ${OS_PATCH_WEEK:-unset}
         ALPINE_BASE: basewarden-alpine:basewarden
-        GO_BASE: golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+        GO_BASE: basewarden-golang:basewarden
     image: nuclei-slim:basewarden
     container_name: nuclei
     entrypoint: ["tail", "-f", "/dev/null"]
