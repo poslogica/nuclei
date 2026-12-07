@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -35,6 +36,8 @@ var (
 	scopeFile    = envOr("NUCLEI_MCP_SCOPE", "/app/scope.txt")
 	templatesDir = envOr("NUCLEI_MCP_TEMPLATES", "/root/nuclei-templates")
 	nucleiBin    = envOr("NUCLEI_MCP_BIN", "nuclei")
+	updaterURL   = envOr("NUCLEI_MCP_UPDATER_URL", "")
+	updaterToken = envOr("NUCLEI_MCP_UPDATER_TOKEN", "")
 	allowAny     = os.Getenv("NUCLEI_MCP_ALLOW_ANY") == "1"
 )
 
@@ -92,9 +95,9 @@ func main() {
 	})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "nuclei_update_templates",
-		Description: "Explain how to refresh templates offline. This server never downloads templates from the network.",
+		Description: "Refresh templates from poslogica/nuclei-templates through the host updater, then recreate the shared volume. No online nuclei -update-templates call is made.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
-		return textResult(templatesStatus() + "\n\nTemplates are updated from poslogica/nuclei-templates by running scripts/update-templates.sh on the host: it merges upstream into the basewarden branch, builds nuclei-templates:basewarden, and recreates the shared volume. This server never downloads templates."), nil, nil
+		return textResult(updateTemplates(ctx)), nil, nil
 	})
 
 	mux := http.NewServeMux()
@@ -496,6 +499,36 @@ func environment(ctx context.Context) string {
 
 func templatesStatus() string {
 	return fmt.Sprintf("templates: %s\ncount: %d .yaml files\nmode: locally mounted, read-only; no network update", templatesDir, countTemplates())
+}
+
+// updateTemplates asks the host-side updater to refresh the pinned templates
+// image and recreate the one-shot volume loader. The MCP container has no
+// Docker socket; the updater is the only privileged component.
+func updateTemplates(ctx context.Context) string {
+	if updaterURL == "" || updaterToken == "" {
+		return templatesStatus() + "\n\nNo host updater configured. Run scripts/update-templates.sh on the host: it merges upstream into the templates basewarden branch, builds nuclei-templates:basewarden, and recreates the shared volume."
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(updaterURL, "/")+"/update", strings.NewReader("{}"))
+	if err != nil {
+		return "updater request error: " + err.Error()
+	}
+	req.Header.Set("Authorization", "Bearer "+updaterToken)
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 20 * time.Minute}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "updater unreachable: " + err.Error()
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	out := strings.TrimSpace(string(body))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Sprintf("updater failed (HTTP %d): %s", resp.StatusCode, out)
+	}
+	if out == "" {
+		out = "templates refreshed from the local nuclei-templates:basewarden image"
+	}
+	return out
 }
 
 func countTemplates() int {

@@ -66,3 +66,5 @@ vendor
 security/reports/
 
 mcp/mcp
+
+.env

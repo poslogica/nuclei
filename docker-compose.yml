@@ -53,6 +53,11 @@ services:
   # Nuclei + MCP in one local container; no Docker socket, no host port.
   nuclei-mcp:
     image: nuclei-mcp:basewarden
+    environment:
+      - NUCLEI_MCP_UPDATER_URL=${NUCLEI_MCP_UPDATER_URL:-http://host.docker.internal:9011}
+      - NUCLEI_MCP_UPDATER_TOKEN=${NUCLEI_UPDATER_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     build:
       context: mcp
       dockerfile: Dockerfile
