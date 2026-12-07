@@ -15,6 +15,7 @@ fi
 # Update only our basewarden branch; never the fork's main/dev.
 git -C "$TPL" fetch upstream
 git -C "$TPL" merge --no-edit upstream/main
+git -C "$TPL" push origin "$branch"
 
 (cd "$ROOT/../basewarden" && "$BASE" -C "$TPL" build nuclei-templates)
 docker compose -f "$ROOT/docker-compose.yml" up -d --force-recreate nuclei-templates
