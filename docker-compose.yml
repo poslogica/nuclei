@@ -12,6 +12,9 @@ services:
     container_name: nuclei
     entrypoint: ["tail", "-f", "/dev/null"]
     restart: unless-stopped        # survives Docker restarts / reboots
+    depends_on:
+      nuclei-templates:
+        condition: service_completed_successfully
     environment:
       # /root/tools/bin is on the persisted volume: subfinder, httpx, dnsx,
       # naabu, katana (checksum-verified by tools/install-pd-tools.sh).
@@ -31,16 +34,51 @@ services:
         max-size: "10m"
         max-file: "3"
     volumes:
-      - nuclei-data:/root          # templates + config persist
+      - nuclei-data:/root          # tools/config persist
+      - nuclei-templates-data:/root/nuclei-templates:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
       - default
       - firecrawl_backend
 
+  # One-shot: copy the pinned basewarden templates image into the shared volume.
+  nuclei-templates:
+    image: nuclei-templates:basewarden
+    container_name: nuclei-templates
+    restart: "no"
+    volumes:
+      - nuclei-templates-data:/out
+
+  # Nuclei + MCP in one local container; no Docker socket, no host port.
+  nuclei-mcp:
+    image: nuclei-mcp:basewarden
+    build:
+      context: mcp
+      dockerfile: Dockerfile
+      args:
+        OS_PATCH_WEEK: ${OS_PATCH_WEEK:-unset}
+        GOLANG_BASE: basewarden-golang:basewarden
+        NUCLEI_BASE: nuclei-slim:basewarden
+    container_name: nuclei-mcp
+    restart: unless-stopped
+    depends_on:
+      nuclei-templates:
+        condition: service_completed_successfully
+    volumes:
+      - nuclei-templates-data:/root/nuclei-templates:ro
+      - ./scope.txt:/app/scope.txt:ro
+      - ./scans:/scans
+    networks:
+      - default
+      - artex_default
+
 volumes:
   nuclei-data:
+  nuclei-templates-data:
 
 networks:
   firecrawl_backend:
+    external: true
+  artex_default:
     external: true

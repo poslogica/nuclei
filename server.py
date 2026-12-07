@@ -208,7 +208,7 @@ def _run_scan(args: list[str], targets_desc: str, run_id: str, timeout_seconds: 
     host_jsonl = os.path.join(SCAN_DIR, f"{run_id}.jsonl")
     remote_jsonl = f"{REMOTE_SCAN_DIR}/{run_id}.jsonl"
 
-    _compose("up", "-d", "--quiet-pull", timeout=120)      # no-op if already running
+    _compose("up", "-d", "--pull", "never", timeout=120)  # local images only
     _sh(f"mkdir -p {REMOTE_SCAN_DIR}", timeout=30)
 
     # NOTE: -id is nuclei's TEMPLATE-ID FILTER, not a run label. Passing our
@@ -375,15 +375,13 @@ def nuclei_environment() -> str:
 
 @mcp.tool()
 def nuclei_update_templates() -> str:
-    """Download/update the Nuclei template library into the persistent volume."""
-    _compose("up", "-d", "--quiet-pull", timeout=120)
-    try:
-        p = _compose("exec", "-T", SERVICE, "nuclei", "-update-templates", "-nc", timeout=600)
-    except subprocess.TimeoutExpired:
-        return "template update timed out after 600s"
+    """Refresh templates from the local basewarden image, without going online."""
+    p = _compose("up", "-d", "--force-recreate", "nuclei-templates", timeout=180)
+    if p.returncode != 0:
+        return (p.stderr.strip() or p.stdout.strip() or "template refresh failed")[-2000:]
     _audit({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "args": ["-update-templates"], "exit": p.returncode, "findings": 0})
-    return (p.stdout.strip() or p.stderr.strip()[-2000:] or "ok")[:MAX_RESPONSE_CHARS]
+            "args": ["templates"], "exit": p.returncode, "findings": 0})
+    return "templates refreshed from the local nuclei-templates:basewarden image"
 
 
 @mcp.tool()

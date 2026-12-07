@@ -15,7 +15,9 @@
   },
   "baseArgs": {
     "ALPINE_BASE": "basewarden-alpine:basewarden",
-    "GO_BASE": "basewarden-golang:basewarden"
+    "GO_BASE": "basewarden-golang:basewarden",
+    "GOLANG_BASE": "basewarden-golang:basewarden",
+    "NUCLEI_BASE": "nuclei-slim:basewarden"
   },
   "images": [
     {
@@ -32,6 +34,27 @@
       "Services": {
         "compose": [
           "nuclei"
+        ]
+      }
+    },
+    {
+      "Name": "nuclei-mcp",
+      "Dockerfile": "mcp/Dockerfile",
+      "Tag": "nuclei-mcp:basewarden",
+      "Context": "mcp",
+      "Services": {
+        "compose": [
+          "nuclei-mcp"
+        ]
+      }
+    },
+    {
+      "Name": "nuclei-templates",
+      "Tag": "nuclei-templates:basewarden",
+      "External": true,
+      "Services": {
+        "compose": [
+          "nuclei-templates"
         ]
       }
     }
