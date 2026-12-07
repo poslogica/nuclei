@@ -3,21 +3,37 @@
   "github": "poslogica/nuclei",
   "forkRoot": "..",
   "targets": {
-    "compose": {"file": "docker-compose.yml", "project": "nuclei"}
+    "compose": {
+      "file": "docker-compose.yml",
+      "project": "nuclei"
+    }
   },
   "patchWindow": "iso-week",
   "uses": {
-    "debian": {},
     "alpine": {},
     "golang": {}
   },
   "baseArgs": {
-    "ALPINE_BASE": "basewarden-alpine:local",
-    "GO_BASE": "basewarden-golang:local"
+    "ALPINE_BASE": "basewarden-alpine:basewarden",
+    "GO_BASE": "basewarden-golang:basewarden"
   },
   "images": [
-    {"Name": "nuclei", "Dockerfile": "Dockerfile", "Tag": "nuclei:local", "Context": "."},
-    {"Name": "nuclei-slim", "Dockerfile": "Dockerfile.slim", "Tag": "nuclei:slim", "Context": ".",
-     "Services": {"compose": ["nuclei"]}}
+    {
+      "Name": "nuclei",
+      "Dockerfile": "Dockerfile",
+      "Tag": "nuclei:basewarden",
+      "Context": "."
+    },
+    {
+      "Name": "nuclei-slim",
+      "Dockerfile": "Dockerfile.slim",
+      "Tag": "nuclei-slim:basewarden",
+      "Context": ".",
+      "Services": {
+        "compose": [
+          "nuclei"
+        ]
+      }
+    }
   ]
 }

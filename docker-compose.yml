@@ -5,12 +5,26 @@ services:
       context: .
       dockerfile: Dockerfile.slim
       args:
-        ALPINE_BASE: basewarden-alpine:local
-        GO_BASE: basewarden-golang:local
-    image: nuclei:slim
+        OS_PATCH_WEEK: ${OS_PATCH_WEEK:-unset}
+        ALPINE_BASE: basewarden-alpine:basewarden
+        GO_BASE: basewarden-golang:basewarden
+    image: nuclei-slim:basewarden
     container_name: nuclei
     entrypoint: ["tail", "-f", "/dev/null"]
     restart: unless-stopped        # survives Docker restarts / reboots
+    environment:
+      # /root/tools/bin is on the persisted volume: subfinder, httpx, dnsx,
+      # naabu, katana (checksum-verified by tools/install-pd-tools.sh).
+      - PATH=/root/tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # Wordlists (SecLists, commit pinned in /root/tools/versions.txt) live on
+      # the same volume, so every scan references one audited list.
+      - SECLISTS=/root/tools/wordlists/SecLists
+    cap_add:
+      # naabu SYN scanning and nmap -sS/-sU need raw sockets. Without these a
+      # recreate silently downgrades port scans to connect() and reports fewer
+      # open ports than are actually there.
+      - NET_RAW
+      - NET_ADMIN
     logging:
       driver: local
       options:

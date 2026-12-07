@@ -15,7 +15,28 @@ RUN make build
 # Release
 FROM ${ALPINE_BASE}
 
-RUN apk add --no-cache bind-tools ca-certificates
+# Scanning toolchain, baked in so a container recreate does not lose capability:
+#   nmap + nmap-scripts + nmap-nselibs -> network scanning and the NSE library
+#   curl                               -> manual verification of every finding
+#   jq                                 -> shaping nuclei/httpx JSONL output
+#   tcpdump, socat, git, unzip         -> relay/proxy work and bootstraps
+# Add `hydra` here only if the engagement scope explicitly covers credential
+# testing; it is loud and it locks accounts.
+RUN apk add --no-cache \
+      bind-tools ca-certificates whois \
+      nmap nmap-scripts nmap-ncat nmap-nselibs \
+      curl jq unzip tcpdump socat git
+
 COPY --from=builder /app/bin/nuclei /usr/local/bin/
+
+# ProjectDiscovery scanners (subfinder, httpx, dnsx, naabu, katana) and the
+# SecLists wordlists are deliberately NOT baked into the image: they live on
+# the `nuclei-data` volume under /root/tools, with version + sha256 recorded
+# in /root/tools/versions.txt so a report can name the exact scanner build.
+# After a fresh volume, reinstall them from the recon repo:
+#   docker cp recon/tools/install-pd-tools.sh nuclei:/root/tools/
+#   docker exec nuclei sh /root/tools/install-pd-tools.sh
+#   docker exec nuclei git clone --depth 1 \
+#     https://github.com/danielmiessler/SecLists /root/tools/wordlists/SecLists
 
 ENTRYPOINT ["nuclei"]

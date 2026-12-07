@@ -33,6 +33,11 @@
 scans.log.jsonl*
 __pycache__
 
+# Engagement data — scope and findings are client data, never commit them.
+# Copy scope.example.txt to scope.txt per engagement.
+/scans/
+scope.txt
+
 # Templates
 /*.yaml
 !/.sops.yaml
