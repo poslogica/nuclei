@@ -94,7 +94,7 @@ func main() {
 		Name:        "nuclei_update_templates",
 		Description: "Explain how to refresh templates offline. This server never downloads templates from the network.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
-		return textResult(templatesStatus() + "\n\nTemplates are updated by rebuilding nuclei-templates:basewarden with basewarden, then recreating the nuclei-templates service so the shared volume is refreshed. No online -update-templates call is made."), nil, nil
+		return textResult(templatesStatus() + "\n\nTemplates are updated from poslogica/nuclei-templates by running scripts/update-templates.sh on the host: it merges upstream into the basewarden branch, builds nuclei-templates:basewarden, and recreates the shared volume. This server never downloads templates."), nil, nil
 	})
 
 	mux := http.NewServeMux()
