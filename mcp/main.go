@@ -149,6 +149,13 @@ func runScan(ctx context.Context, a scanArgs) string {
 		timeout = 600
 	}
 	args := []string{"-jsonl", "-silent", "-nc", "-duc", "-ni", "-omit-raw", "-rl", fmt.Sprint(rate)}
+	if proxy := strings.TrimSpace(os.Getenv("NUCLEI_MCP_PROXY")); proxy != "" {
+		args = append(args, "-proxy", proxy)
+	} else if proxy := strings.TrimSpace(os.Getenv("HTTP_PROXY")); proxy != "" && !strings.Contains(proxy, "127.0.0.1") {
+		// The task-scoped MCP container has HTTP_PROXY pointed at the task
+		// recording proxy. Nuclei needs the explicit -proxy flag to use it.
+		args = append(args, "-proxy", proxy)
+	}
 	args = append(args, targetArg...)
 	if a.Tags != "" {
 		args = append(args, "-tags", a.Tags)
