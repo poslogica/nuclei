@@ -39,6 +39,7 @@ var (
 	updaterURL   = envOr("NUCLEI_MCP_UPDATER_URL", "")
 	updaterToken = envOr("NUCLEI_MCP_UPDATER_TOKEN", "")
 	allowAny     = os.Getenv("NUCLEI_MCP_ALLOW_ANY") == "1"
+	taskScoped   = os.Getenv("NUCLEI_MCP_TASK_SCOPED") == "1"
 )
 
 func envOr(key, def string) string {
@@ -72,6 +73,7 @@ type finding struct {
 
 func main() {
 	addr := flag.String("addr", envOr("NUCLEI_MCP_ADDR", ":9020"), "listen address")
+	stdio := flag.Bool("stdio", false, "serve MCP over stdin/stdout instead of streamable HTTP")
 	flag.Parse()
 
 	server := mcp.NewServer(&mcp.Implementation{Name: "nuclei", Version: "1.0.0"}, nil)
@@ -99,6 +101,14 @@ func main() {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 		return textResult(updateTemplates(ctx)), nil, nil
 	})
+
+	if *stdio {
+		log.Printf("nuclei-mcp serving stdio (templates %s, task_scoped=%v)", templatesDir, taskScoped)
+		if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
@@ -434,6 +444,11 @@ func hostInScope(host string, rules []string) bool {
 }
 
 func scopeError(hosts []string) string {
+	if taskScoped {
+		// The task-scoped MCP container has no direct egress: the runner's
+		// per-task egress proxy enforces the authorized scope.
+		return ""
+	}
 	rules := scopeRules()
 	if len(rules) == 0 && !allowAny {
 		return fmt.Sprintf("SCOPE NOT DEFINED - refusing to scan. Put every authorized host in %s (hostname, *.wildcard, or CIDR, one per line), or set NUCLEI_MCP_ALLOW_ANY=1 for lab use only.", scopeFile)
