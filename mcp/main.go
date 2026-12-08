@@ -148,7 +148,7 @@ func runScan(ctx context.Context, a scanArgs) string {
 	if timeout <= 0 {
 		timeout = 600
 	}
-	args := []string{"-jsonl", "-silent", "-nc", "-omit-raw", "-rl", fmt.Sprint(rate)}
+	args := []string{"-jsonl", "-silent", "-nc", "-duc", "-ni", "-omit-raw", "-rl", fmt.Sprint(rate)}
 	args = append(args, targetArg...)
 	if a.Tags != "" {
 		args = append(args, "-tags", a.Tags)
