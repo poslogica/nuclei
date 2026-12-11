@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,5 +57,34 @@ func TestReadEvidenceTruncates(t *testing.T) {
 	}
 	if len(got) > 200 {
 		t.Fatalf("reply too long: %d", len(got))
+	}
+}
+
+func TestReadEvidenceBase64PreservesBytes(t *testing.T) {
+	dir := withScanDir(t)
+	// A JSON string nuclei escapes as \u003c...\u003e; a model re-writing the text
+	// form can unescape it, so base64 is the byte-exact option.
+	raw := `{"curl-command":"d=_=\u003cscript\u003e"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "run2.jsonl"), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := readEvidence(evidenceArgs{RunID: "run2", Encoding: "base64"})
+	line := got[strings.IndexByte(got, '\n')+1:]
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(line))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if string(decoded) != raw {
+		t.Fatalf("strategy bytes = %q, want %q", decoded, raw)
+	}
+}
+
+func TestReadEvidenceRejectsUnknownEncoding(t *testing.T) {
+	dir := withScanDir(t)
+	if err := os.WriteFile(filepath.Join(dir, "x.jsonl"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := readEvidence(evidenceArgs{RunID: "x", Encoding: "hex"}); !strings.Contains(got, "encoding must be") {
+		t.Fatalf("got %q", got)
 	}
 }
