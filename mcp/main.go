@@ -19,7 +19,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,6 +84,12 @@ func main() {
 		Description: "Run an authorized Nuclei scan against in-scope targets. Evidence is written as JSONL; the reply carries counts, a deduplicated sample and the evidence path.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a scanArgs) (*mcp.CallToolResult, any, error) {
 		return textResult(runScan(ctx, a)), nil, nil
+	})
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "nuclei_evidence",
+		Description: "Read the JSONL evidence of one scan run (bounded), so an agent can save it with its task and cite a task-local copy. Pass the run_id nuclei_scan returned.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, a evidenceArgs) (*mcp.CallToolResult, any, error) {
+		return textResult(readEvidence(a)), nil, nil
 	})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "nuclei_environment",
@@ -565,4 +573,52 @@ func countTemplates() int {
 		return nil
 	})
 	return n
+}
+
+// --- evidence read-back ---
+
+// evidenceArgs selects one scan's JSONL evidence. max_bytes bounds the reply
+// (the MCP result budget is small); a larger file is truncated with a note.
+type evidenceArgs struct {
+	RunID    string `json:"run_id" jsonschema:"the run_id nuclei_scan returned, e.g. 20261210T234550Z-549b35"`
+	MaxBytes int    `json:"max_bytes,omitempty" jsonschema:"maximum bytes of JSONL to return (default 262144, cap 2097152)"`
+}
+
+// evidenceRunID matches a scan run id and nothing that could leave scanDir.
+var evidenceRunID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+
+func readEvidence(a evidenceArgs) string {
+	runID := strings.TrimSpace(a.RunID)
+	if !evidenceRunID.MatchString(runID) {
+		return "run_id must be a scan run id (letters, digits, '-' and '_'), got " + strconv.Quote(a.RunID)
+	}
+	limit := a.MaxBytes
+	if limit <= 0 {
+		limit = 256 << 10
+	}
+	if limit > 2<<20 {
+		limit = 2 << 20
+	}
+	path := filepath.Join(scanDir, runID+".jsonl")
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "no evidence for run " + runID + " in " + scanDir + " (nuclei_scan writes <run_id>.jsonl there; local lab targets scanned through this server only)"
+		}
+		return "cannot read evidence " + path + ": " + err.Error()
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if err != nil {
+		return "cannot read evidence " + path + ": " + err.Error()
+	}
+	var b strings.Builder
+	b.WriteString("run " + runID + " evidence (" + path + ")\n")
+	if len(data) > limit {
+		b.Write(data[:limit])
+		b.WriteString("\n... truncated at " + strconv.Itoa(limit) + " bytes; raise max_bytes or read the file on the host\n")
+		return b.String()
+	}
+	b.Write(data)
+	return b.String()
 }
