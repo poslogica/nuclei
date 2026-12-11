@@ -8,6 +8,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -582,6 +583,7 @@ func countTemplates() int {
 type evidenceArgs struct {
 	RunID    string `json:"run_id" jsonschema:"the run_id nuclei_scan returned, e.g. 20261210T234550Z-549b35"`
 	MaxBytes int    `json:"max_bytes,omitempty" jsonschema:"maximum bytes of JSONL to return (default 262144, cap 2097152)"`
+	Encoding string `json:"encoding,omitempty" jsonschema:"text (default) or base64; base64 preserves the exact bytes when the caller writes the file itself"`
 }
 
 // evidenceRunID matches a scan run id and nothing that could leave scanDir.
@@ -612,13 +614,26 @@ func readEvidence(a evidenceArgs) string {
 	if err != nil {
 		return "cannot read evidence " + path + ": " + err.Error()
 	}
-	var b strings.Builder
-	b.WriteString("run " + runID + " evidence (" + path + ")\n")
-	if len(data) > limit {
-		b.Write(data[:limit])
-		b.WriteString("\n... truncated at " + strconv.Itoa(limit) + " bytes; raise max_bytes or read the file on the host\n")
-		return b.String()
+	truncated := len(data) > limit
+	if truncated {
+		data = data[:limit]
 	}
-	b.Write(data)
-	return b.String()
+	switch strings.ToLower(strings.TrimSpace(a.Encoding)) {
+	case "", "text":
+		var b strings.Builder
+		b.WriteString("run " + runID + " evidence (" + path + ")\n")
+		b.Write(data)
+		if truncated {
+			b.WriteString("\n... truncated at " + strconv.Itoa(limit) + " bytes; raise max_bytes or read the file on the host\n")
+		}
+		return b.String()
+	case "base64":
+		// Decode with `base64 -d` to keep the exact bytes: a model writing the
+		// text form can normalise JSON escapes (\u003c -> <), which changes the
+		// evidence digest.
+		return "run " + runID + " evidence base64 (" + strconv.Itoa(len(data)) + " bytes; decode with `base64 -d`)\n" +
+			base64.StdEncoding.EncodeToString(data) + "\n"
+	default:
+		return "encoding must be \"text\" or \"base64\", got " + strconv.Quote(a.Encoding)
+	}
 }
