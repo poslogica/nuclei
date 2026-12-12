@@ -66,6 +66,11 @@ services:
         GOLANG_BASE: basewarden-golang:basewarden
         NUCLEI_BASE: nuclei-slim:basewarden
     container_name: nuclei-mcp
+    # Published on loopback only so an ARTEX task (whose MCP container sits on its
+    # own task network) can reach the server as host.docker.internal:9020, without
+    # exposing the MCP endpoint to the LAN.
+    ports:
+      - "127.0.0.1:9020:9020"
     restart: unless-stopped
     depends_on:
       nuclei-templates:
