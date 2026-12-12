@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,8 +56,10 @@ func TestReadEvidenceTruncates(t *testing.T) {
 	if !strings.Contains(got, "truncated at 10 bytes") {
 		t.Fatalf("truncation = %q", got)
 	}
-	if len(got) > 200 {
-		t.Fatalf("reply too long: %d", len(got))
+	// The header repeats the absolute evidence path, so the bound has to grow
+	// with it: macOS temp dirs are ~80 bytes longer than /tmp on Linux.
+	if limit := 200 + len(filepath.Join(dir, "run1.jsonl")); len(got) > limit {
+		t.Fatalf("reply too long: %d > %d", len(got), limit)
 	}
 }
 
@@ -86,5 +89,32 @@ func TestReadEvidenceRejectsUnknownEncoding(t *testing.T) {
 	}
 	if got := readEvidence(evidenceArgs{RunID: "x", Encoding: "hex"}); !strings.Contains(got, "encoding must be") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestScanEnvPinsTheServedTemplatesDir(t *testing.T) {
+	oldDir, oldEnv := templatesDir, os.Getenv("NUCLEI_TEMPLATES_DIR")
+	t.Cleanup(func() { templatesDir = oldDir; _ = os.Setenv("NUCLEI_TEMPLATES_DIR", oldEnv) })
+	templatesDir = "/opt/nuclei-templates"
+	t.Setenv("NUCLEI_TEMPLATES_DIR", "")
+
+	env := scanEnv()
+	if !slices.Contains(env, "NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates") {
+		t.Fatalf("scan env does not pin the templates dir: %v", env)
+	}
+}
+
+func TestScanEnvKeepsAnOperatorOverride(t *testing.T) {
+	oldDir := templatesDir
+	t.Cleanup(func() { templatesDir = oldDir })
+	templatesDir = "/opt/nuclei-templates"
+	t.Setenv("NUCLEI_TEMPLATES_DIR", "/srv/templates")
+
+	env := scanEnv()
+	if got := len(env) - len(os.Environ()); got != 0 {
+		t.Fatalf("scan env added %d entries over an explicit override: %v", got, env[len(os.Environ()):])
+	}
+	if slices.Contains(env, "NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates") {
+		t.Fatalf("scan env overrode the operator template dir: %v", env)
 	}
 }
