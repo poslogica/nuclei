@@ -256,6 +256,7 @@ func executeScan(ctx context.Context, args []string, desc string, timeout int) s
 	argv := append(append([]string{}, args...), "-o", evidence)
 	cmd := exec.CommandContext(ctx, nucleiBin, argv...)
 	cmd.Dir = "/"
+	cmd.Env = scanEnv()
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	started := time.Now()
@@ -292,6 +293,22 @@ func executeScan(ctx context.Context, args []string, desc string, timeout int) s
 		"by_severity": counts, "output": evidence,
 	})
 	return strings.Join(out, "\n")
+}
+
+// scanEnv is the environment a scan runs nuclei with. It pins nuclei's template
+// root to the directory this server serves: -automatic-scan (-as) always looks
+// in the default templates directory under $HOME as well, even when -t names
+// another path, so in this image and in a read-only sandbox (where $HOME is an
+// empty tmpfs) every automatic scan died with
+// "[FTL] Could not run nuclei: ... could not find file: open
+// $HOME/.local/share/nuclei/nuclei-templates". NUCLEI_TEMPLATES_DIR moves that
+// default root; an operator's own value is never overridden.
+func scanEnv() []string {
+	env := os.Environ()
+	if templatesDir == "" || os.Getenv("NUCLEI_TEMPLATES_DIR") != "" {
+		return env
+	}
+	return append(env, "NUCLEI_TEMPLATES_DIR="+templatesDir)
 }
 
 func readFindings(path string) []finding {
