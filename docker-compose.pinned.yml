@@ -3,8 +3,8 @@
 # Regenerate with: python3 scripts/pin-compose.py <project>
 services:
   nuclei:
-    image: nuclei-slim:basewarden-v3.11.1-1100-gd11c85dc1-bw.2026-12-13T155554.d11c85dc1b1c
+    image: nuclei-slim:basewarden-v3.11.1-1102-g5e210cf6d-bw.2026-12-16T100400.5e210cf6dce2
   nuclei-mcp:
-    image: nuclei-mcp:basewarden-v3.11.1-1100-gd11c85dc1-bw.2026-12-13T155554.d11c85dc1b1c
+    image: nuclei-mcp:basewarden-v3.11.1-1102-g5e210cf6d-bw.2026-12-16T100400.5e210cf6dce2
   nuclei-templates:
-    image: nuclei-templates:basewarden-v10.5.4-156-gb7474be5852-bw.2026-12-13T155823.b7474be5852d
+    image: nuclei-templates:basewarden-v10.5.4-156-gb7474be5852-bw.2026-12-16T100301.b7474be5852d
